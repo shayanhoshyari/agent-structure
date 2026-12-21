@@ -1,0 +1,33 @@
+@startuml
+left to right direction
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam componentStyle rectangle
+skinparam componentBackgroundColor white
+skinparam packageBorderColor #AABACC
+skinparam componentBorderColor #42556B
+skinparam ArrowColor #42556B
+
+package "Sources" #E7F1FF {
+  component "**Guidance**\nAGENTS.md, SKILL.md, DESIGN.md" as G
+  component "**MCP servers**\nmcp/<name>.json" as M
+  component "**Commands**\nExecutables" as B
+  component "**Settings**\nstructure.toml" as T
+}
+
+component "**Dependency graph**\nIn memory" as D
+
+package "Results" #F2F4F7 {
+  component "**Reports**" as R
+  component "**Generated files**\nLinks and MCP configuration" as L
+  component "**Diagram**" as P
+}
+
+G --> D
+M --> D
+B --> D
+T --> D
+D --> R : check, context, why
+D --> L : sync, hook
+D --> P : graph
+@enduml

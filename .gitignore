@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+tmp/
+
+# Generated guidance, commands and MCP configuration
+CLAUDE.md
+**/.agents/skills/
+**/.agents/bin/
+**/.claude/skills
+.structure-links.json
+**/.mcp.json
+**/.codex/config.toml
+**/.agents/mcp_config.json
+.structure-mcp.json

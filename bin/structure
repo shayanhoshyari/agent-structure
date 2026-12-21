@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+here=$(dirname "$(dirname "$(realpath "$0")")")
+exec uv run --quiet --locked --project "$here" structure "$@"
