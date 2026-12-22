@@ -1,5 +1,15 @@
 # Agent Structure
 
+> [!TIP]
+> This tool is one part of a larger setup. [xiaoverse-operating-model](https://github.com/shayanhoshyari/xiaoverse-operating-model)
+> shows how I run life admin, projects and agent tools from one git repo of markdown, and how
+> this tool fits in with the others.
+
+> [!NOTE]
+> This is a personal project, shaped around the author's own use: one monorepo, with guides and
+> skills beside the work. For something more general, see
+> [Alternatives and reading](#alternatives-and-reading).
+
 Keep the instructions an agent needs close to the work, and load procedures only when needed.
 Agent Structure checks the connections between guides, skills, designs and MCP servers, then
 creates the discovery links and configuration used by your agent tools.
@@ -82,3 +92,33 @@ This repository is published from a private monorepo, so direct commits here are
 Set `[guidance] submodules = true` to include initialized direct submodules. Discovery defaults
 to false. Pre-commit reads their current files, including untracked, unignored files, using the
 parent’s staged settings; it does not validate pinned submodule commits.
+
+## Alternatives and reading
+
+Other tools cover parts of this, often more generally:
+
+- **See what agents load and what it costs:** [ctxfire](https://github.com/korovin-aa97/ctxfire)
+  maps the instructions, rules and skills each agent can load, and estimates tokens per day.
+  [ctxlint](https://github.com/YawLabs/ctxlint) checks context files against the codebase and
+  reports their token use.
+- **Skill dependency graph:** [sklock](https://github.com/artieax/sklock) declares, locks and draws
+  the dependencies between skills.
+- **Lint guidance files:** [agnix](https://github.com/agent-sh/agnix) validates `AGENTS.md`,
+  `CLAUDE.md`, skills, hooks and MCP configuration, with autofixes.
+- **Same rules across many agents:** [Ruler](https://github.com/intellectronica/ruler) and
+  [Rulesync](https://github.com/dyoshikawa/rulesync).
+- **Install and pin shared skills:** [Microsoft APM](https://github.com/microsoft/apm) and
+  [dotagents](https://github.com/getsentry/dotagents).
+
+Reading:
+
+- [Effective context engineering for AI agents](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents)
+  (Anthropic) makes the case for a small context, with detail loaded when needed.
+- [Evaluating AGENTS.md](https://arxiv.org/abs/2602.11988) finds that context files did not
+  generally improve task success and raised cost by over 20% on average. Agents followed the
+  instructions, but repository overviews did not help.
+- [Do Context Files Help Coding Agents?](https://arxiv.org/abs/2607.27250) finds no measurable
+  change in correctness for Claude Code or Codex.
+
+The studies are a reason to keep guides short and specific, not a promise that better structure
+makes an agent more correct.
