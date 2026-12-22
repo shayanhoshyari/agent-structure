@@ -53,12 +53,15 @@ arrange files with it. This section defines what the tool enforces.
 | Skill name in inline code | Depends on the skill |
 | Link to a SKILL.md or DESIGN.md | Depends on that file |
 | `extra-skills` or `extra-mcp` in a guide's front matter | Depends on each named skill or MCP server |
+| `extra-skills-claude` in a guide's front matter | Depends on each named skill, for Claude Code only |
 | Anything under a guide's Boundaries | None, it is an index |
 | Fenced code, comments, a skill mentioning itself | None |
 | Link to an AGENTS.md outside a guide's Boundaries | Error, a guide is never a dependency |
 
 - References in any Markdown file of a skill count as the skill's.
 - Dependencies are transitive, and a folder inherits those of its ancestor guides.
+- A skill reached only through `extra-skills-claude` is Claude-only. One the same guide also reaches
+  another way is shared. MCP servers go to every harness either way.
 
 ### Who may depend on what
 
@@ -84,8 +87,8 @@ name the source path and line.
 
 - An unknown name, a missing linked file or a duplicate definition.
 - A dependency that `visibility` does not allow, or a dependency cycle.
-- Malformed or unclosed front matter, a repeated `extra-skills` or `extra-mcp` key, or a value
-  that is not a list of nonempty names.
+- Malformed or unclosed front matter, a repeated `extra-skills`, `extra-skills-claude` or
+  `extra-mcp` key, or a value that is not a list of nonempty names.
 
 Other links and headings are not checked.
 
@@ -96,8 +99,8 @@ Other links and headings are not checked.
 | Generated | Content |
 |---|---|
 | `CLAUDE.md` beside each guide | Link to its AGENTS.md |
-| `.agents/skills/<name>` in each guided folder | Link to each skill the guide depends on |
-| `.claude/skills` in the same folder | Link to `.agents/skills` |
+| `.agents/skills/<name>` in each guided folder | Link to each shared skill the guide depends on |
+| `.claude/skills` in the same folder | Link to `.agents/skills`. With Claude-only skills, a real folder with a link to each shared and Claude-only skill. |
 | `.agents/bin/<command>` at the root | Link to each executable directly inside a `[binaries]` folder. Duplicate names are errors. |
 | `.mcp.json` | MCP servers for Claude Code |
 | `.codex/config.toml` | MCP servers for Codex |
@@ -136,7 +139,7 @@ Every command exits nonzero on errors.
 | `structure sync` | Validates, then updates the generated files. |
 | `structure hook` | Syncs the working tree, then validates the staged files. See [Git hooks](#git-hooks). |
 | `structure install-hook` | Installs the Git hooks. Refuses to replace different existing hooks. |
-| `structure context [FOLDER]` | Lists the guides, skills and MCP servers that apply to a folder. |
+| `structure context [FOLDER]` | Lists the guides, skills and MCP servers that apply to a folder. Claude-only skills start with `claude:`. |
 | `structure context [FOLDER] --sizes` | Reports what that guidance costs in bytes and tokens, at 4 bytes per token. Guides and skill descriptions load every session; each SKILL.md loads on use. |
 | `structure why FOLDER DEPENDENCY` | Shows the chain of references behind a dependency. |
 | `structure graph [FOLDER]` | Writes a dependency diagram as a Markdown file and prints its path. |

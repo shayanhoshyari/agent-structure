@@ -78,7 +78,15 @@ def filter_excluded(root: Path, files: set[Path]) -> set[Path]:
 def reconcile_outputs(
     root: Path, files: set[Path], graph: Graph, *, write: bool, retain_missing: set[Path] | None = None
 ) -> list[str]:
-    errors = reconcile(root, files, graph.skills, graph.needs, write=write, retain_missing=retain_missing)
+    errors = reconcile(
+        root,
+        files,
+        graph.skills,
+        graph.needs,
+        claude_needs=graph.claude_needs,
+        write=write,
+        retain_missing=retain_missing,
+    )
     errors.extend(reconcile_mcp(root, files, graph.mcp, graph.mcp_needs, write=write))
     return errors
 
@@ -172,11 +180,14 @@ def main() -> int:
                 output.write_text(f"```{args.format}\n{source}\n```\n", encoding="utf-8")
                 print(output.resolve())
                 return 0
+            shared = {}
             needs = {}
             mcp_needs = {}
             for ancestor in reversed([folder, *folder.parents]):
-                needs.update(graph.needs.get(ancestor, {}))
+                shared.update(graph.needs.get(ancestor, {}))
+                needs.update(graph.claude_needs.get(ancestor, {}))
                 mcp_needs.update(graph.mcp_needs.get(ancestor, {}))
+            needs.update(shared)
             if args.command == "why":
                 name = args.dependency
                 if name in needs and name in mcp_needs:
@@ -199,7 +210,7 @@ def main() -> int:
                     if guide in files:
                         print(f"guide: {guide}")
                 for name, reason in sorted(needs.items()):
-                    print(f"{name}: {reason}")
+                    print(f"{'' if name in shared else 'claude: '}{name}: {reason}")
                 for name, reason in sorted(mcp_needs.items()):
                     print(f"mcp: {name}: {reason}")
             errors = graph.errors

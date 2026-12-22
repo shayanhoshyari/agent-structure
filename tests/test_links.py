@@ -223,3 +223,46 @@ def test_binary_glob_respects_directory_boundaries(tmp_path: Path) -> None:
     (tmp_path / "structure.toml").write_text('[binaries]\ndirectories = ["tools/**/bin"]\n')
     assert reconcile(tmp_path, set(paths), {}, {}, write=True) == []
     assert (tmp_path / ".agents/bin/nested").is_symlink()
+
+
+def test_claude_only_skills_switch_between_link_and_folder(tmp_path: Path) -> None:
+    (tmp_path / "AGENTS.md").write_text("guide")
+    skills = {name: Path("skills") / name for name in ("shared", "extra")}
+    for path in skills.values():
+        (tmp_path / path).mkdir(parents=True)
+        (tmp_path / path / "SKILL.md").write_text("skill")
+    files = {Path("AGENTS.md")} | {path / "SKILL.md" for path in skills.values()}
+    root = Path(".")
+    needs = {root: {"shared": "used"}}
+    claude = tmp_path / ".claude/skills"
+
+    def run(claude_needs: dict[Path, dict[str, str]], write: bool) -> list[str]:
+        return reconcile(tmp_path, files, skills, needs, claude_needs=claude_needs, write=write)
+
+    for _ in range(2):
+        assert run({}, True) == []
+        assert claude.is_symlink()
+        drift = run({root: {"extra": "used"}}, False)
+        assert any(".claude/skills/extra" in e for e in drift)
+        assert not any("traverses" in e for e in drift)
+        assert claude.is_symlink()
+
+        assert run({root: {"extra": "used"}}, True) == []
+        assert run({root: {"extra": "used"}}, False) == []
+        assert not claude.is_symlink()
+        assert {p.name for p in claude.iterdir()} == {"shared", "extra"}
+        assert (claude / "extra").resolve() == tmp_path / "skills/extra"
+        assert {p.name for p in (tmp_path / ".agents/skills").iterdir()} == {"shared"}
+        assert any(".claude/skills" in e for e in run({}, False))
+
+    (claude / "mine").write_text("keep")
+    assert any("real file at .claude/skills" in e for e in run({}, True))
+    assert (claude / "mine").read_text() == "keep"
+
+
+def test_unowned_link_in_a_claude_skills_folder_is_reported(tmp_path: Path) -> None:
+    (tmp_path / "note.md").write_text("content")
+    (tmp_path / ".claude/skills").mkdir(parents=True)
+    (tmp_path / ".claude/skills/stray").symlink_to("nowhere")
+    errors = reconcile(tmp_path, {Path("note.md")}, {}, {}, write=True)
+    assert errors == ["unowned discovery link: .claude/skills/stray"]

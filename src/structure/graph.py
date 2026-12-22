@@ -17,6 +17,8 @@ class Graph:
     errors: list[str] = field(default_factory=list)
     skills: dict[str, Path] = field(default_factory=dict)
     needs: dict[Path, dict[str, str]] = field(default_factory=dict)
+    # Skills reached only through extra-skills-claude; never repeats a name in needs.
+    claude_needs: dict[Path, dict[str, str]] = field(default_factory=dict)
     mcp: dict[str, dict] = field(default_factory=dict)
     mcp_needs: dict[Path, dict[str, str]] = field(default_factory=dict)
     pages: set[Path] = field(default_factory=set)
@@ -79,6 +81,13 @@ def analyze(root: Path, files: set[Path], known_names: set[str] | None = None) -
             visibility[name] = allowed
         except (OSError, ValueError, yaml.YAMLError) as e:
             graph.errors.append(f"{path}:1: {e}")
+
+    # Front matter keys, each with its reference kind, label in errors, and known names.
+    declarations = {
+        "extra-skills": ("skill", "skill", graph.skills),
+        "extra-skills-claude": ("claude", "skill", graph.skills),
+        "extra-mcp": ("mcp", "MCP", graph.mcp),
+    }
 
     # Nodes are instruction files, design files, and skill entry points.
     cache: dict[Path, list[tuple[str, str, int]]] = {}
@@ -148,7 +157,7 @@ def analyze(root: Path, files: set[Path], known_names: set[str] | None = None) -
                         raise ValueError("front matter must be a mapping")
                     seen_keys = set()
                     for key, value in node.value:
-                        if key.tag != "tag:yaml.org,2002:str" or key.value not in ("extra-skills", "extra-mcp"):
+                        if key.tag != "tag:yaml.org,2002:str" or key.value not in declarations:
                             continue
                         number = key.start_mark.line + 2
                         if key.value in seen_keys:
@@ -158,7 +167,7 @@ def analyze(root: Path, files: set[Path], known_names: set[str] | None = None) -
                         if not isinstance(value, yaml.SequenceNode):
                             graph.errors.append(f"{path}:{number}: {key.value} must be a list of nonempty names")
                             continue
-                        kind, catalog = ("skill", graph.skills) if key.value == "extra-skills" else ("mcp", graph.mcp)
+                        kind, label, catalog = declarations[key.value]
                         for item in value.value:
                             number = item.start_mark.line + 2
                             if (
@@ -168,7 +177,6 @@ def analyze(root: Path, files: set[Path], known_names: set[str] | None = None) -
                             ):
                                 graph.errors.append(f"{path}:{number}: {key.value} must be a list of nonempty names")
                             elif item.value not in catalog:
-                                label = "MCP" if kind == "mcp" else kind
                                 graph.errors.append(f"{path}:{number}: unknown {label} {item.value}")
                             else:
                                 refs.append((kind, item.value, number))
@@ -286,7 +294,7 @@ def analyze(root: Path, files: set[Path], known_names: set[str] | None = None) -
         targets = set()
         for doc in docs:
             for kind, target, _line in references(doc):
-                if kind == "skill":
+                if kind in ("skill", "claude"):
                     targets.add(graph.skills[target] / "SKILL.md")
                 elif kind == "mcp":
                     targets.add(mcp_paths[target])
@@ -313,6 +321,7 @@ def analyze(root: Path, files: set[Path], known_names: set[str] | None = None) -
         found: dict[str, str],
         seen: set[Path],
         collect_mcp: bool = True,
+        claude: bool = False,
     ) -> None:
         if path in stack:
             msg = f"{chain[-1]}: dependency cycle: {' -> '.join(map(str, stack + [path]))}"
@@ -325,6 +334,10 @@ def analyze(root: Path, files: set[Path], known_names: set[str] | None = None) -
             return
         seen.add(path)
         for kind, target, line in references(path):
+            if kind == "claude":
+                if not claude:
+                    continue
+                kind = "skill"
             location = f"{path}:{line}"
             next_chain = chain + [location]
             allowed = (
@@ -351,6 +364,11 @@ def analyze(root: Path, files: set[Path], known_names: set[str] | None = None) -
     for path in sorted(p for p in files if p.name == "AGENTS.md"):
         graph.needs[path.parent] = {}
         visit(path, path.parent, [], [], graph.needs[path.parent], set())
+        everything: dict[str, str] = {}
+        visit(path, path.parent, [], [], everything, set(), claude=True)
+        graph.claude_needs[path.parent] = {
+            name: reason for name, reason in everything.items() if name not in graph.needs[path.parent]
+        }
     # Standalone designs are guidance too, even before another page links them.
     for path in sorted(p for p in files if p.name == "DESIGN.md"):
         visit(path, path.parent, [], [], {}, set(), False)

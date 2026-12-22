@@ -19,13 +19,15 @@ def reconcile(
     needs: dict[Path, dict[str, str]],
     *,
     write: bool,
+    claude_needs: dict[Path, dict[str, str]] | None = None,
     retain_missing: set[Path] | None = None,
 ) -> list[str]:
     """Reconcile generated links beneath ``root`` and return errors or drift.
 
     ``files``, skill directory values, and keys in ``needs`` are root-relative.
     A need maps a skill name to its explanation; the skill directory is looked
-    up in ``skills``. In check mode, every required addition, replacement, or
+    up in ``skills``. ``claude_needs`` holds the additional skills only Claude
+    Code gets. In check mode, every required addition, replacement, or
     removal is reported without changing the filesystem.
     """
     root = root.resolve()
@@ -107,12 +109,15 @@ def reconcile(
     for folder in guide_folders:
         want(folder / "CLAUDE.md", folder / "AGENTS.md", "guide")
 
-    # Deliver only the skills declared as needed in each guided folder.
-    for folder_raw, declared in needs.items():
+    # Deliver only the skills declared as needed in each guided folder. Claude Code
+    # shares the common folder unless it needs skills the other harnesses must not see.
+    claude_needs = claude_needs or {}
+    for folder_raw in needs.keys() | claude_needs.keys():
         folder = relative(folder_raw, "needs folder")
         if folder is None:
             continue
-        for name in declared:
+        shared, claude_only = needs.get(folder_raw, {}), claude_needs.get(folder_raw, {})
+        for name in {**shared, **claude_only}:
             skill_rel = skills.get(name)
             if skill_rel is None:
                 errors.append(f"{folder}: unknown skill {name!r}")
@@ -120,8 +125,11 @@ def reconcile(
             skill_rel = relative(skill_rel, f"skill {name!r}")
             if skill_rel is None:
                 continue
-            want(folder / ".agents" / "skills" / name, skill_rel, f"skill {name!r}")
-        if declared:
+            if name in shared:
+                want(folder / ".agents" / "skills" / name, skill_rel, f"skill {name!r}")
+            if claude_only:
+                want(folder / ".claude" / "skills" / name, skill_rel, f"skill {name!r}")
+        if shared and not claude_only:
             want(
                 folder / ".claude" / "skills",
                 folder / ".agents/skills",
@@ -161,7 +169,7 @@ def reconcile(
                 parts = path.parts
                 generated = (
                     path.name == "CLAUDE.md"
-                    or (len(parts) >= 3 and parts[-3:-1] == (".agents", "skills"))
+                    or (len(parts) >= 3 and parts[-3:-1] in ((".agents", "skills"), (".claude", "skills")))
                     or (len(parts) >= 2 and parts[-2:] == (".claude", "skills"))
                     or (len(parts) == 3 and parts[:2] == (".agents", "bin"))
                 )
@@ -187,7 +195,8 @@ def reconcile(
     exclusions = config.get("guidance", {}).get("exclude", [])
     stale = {root / path for path in owned if not excluded(Path(path), exclusions)} - desired.keys()
     managed_folders = {parent for path in files for parent in (path.parent, *path.parent.parents)}
-    discovery = {folder / ".agents/skills" for folder in managed_folders} | {Path(".agents/bin")}
+    discovery = {folder / name / "skills" for folder in managed_folders for name in (".agents", ".claude")}
+    discovery.add(Path(".agents/bin"))
     for folder in managed_folders:
         link = root / folder / ".claude/skills"
         if link.is_symlink() and link not in desired and str(link.relative_to(root)) not in owned:
@@ -201,6 +210,9 @@ def reconcile(
 
     def report_or_link(link: Path, source: Path) -> None:
         link_rel = link.relative_to(root)
+        if not write and (link.parent in stale or any(old.parent == link for old in stale)):
+            errors.append(f"link is missing or out of date: {link_rel}")
+            return
         if not safe_destination_parent(link, create=write):
             return
         relative_target = os.path.relpath(source, start=link.parent)
@@ -228,12 +240,7 @@ def reconcile(
         link.symlink_to(relative_target)
         updated[str(link_rel)] = relative_target
 
-    for link, source in sorted(desired.items(), key=lambda item: str(item[0])):
-        try:
-            report_or_link(link, source)
-        except OSError as exc:
-            errors.append(f"cannot reconcile {link.relative_to(root)}: {exc}")
-
+    # Remove first: .claude/skills can change between a link and a folder of links.
     for link in sorted(stale, key=str):
         try:
             link_rel = link.relative_to(root)
@@ -251,6 +258,8 @@ def reconcile(
                 continue
             if write:
                 link.unlink()
+                if link.parent in desired and not any(link.parent.iterdir()):
+                    link.parent.rmdir()  # .claude/skills goes back to being a link
                 if link_rel not in (retain_missing or set()):
                     updated.pop(str(link_rel), None)
             else:
@@ -258,6 +267,12 @@ def reconcile(
 
         except OSError as exc:
             errors.append(f"cannot remove {link.relative_to(root)}: {exc}")
+
+    for link, source in sorted(desired.items(), key=lambda item: str(item[0])):
+        try:
+            report_or_link(link, source)
+        except OSError as exc:
+            errors.append(f"cannot reconcile {link.relative_to(root)}: {exc}")
 
     if write and (updated or manifest.exists()):
         temporary: str | None = None

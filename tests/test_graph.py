@@ -285,6 +285,7 @@ def test_private_default_public_and_guide_links(tmp_path: Path):
         ("extra-mcp: [' ']", "must be a list"),
         ("extra-skills: [missing]", "unknown skill missing"),
         ("extra-skills: []\nextra-skills: []", "duplicate extra-skills"),
+        ("extra-skills-claude: [missing]", "unknown skill missing"),
         ("- alpha", "front matter must be a mapping"),
     ],
 )
@@ -323,3 +324,23 @@ def test_both_dependency_lists_and_prefix(tmp_path):
     assert any("mcp.prefix must be a string" in e for e in analyze(tmp_path, files).errors)
     (tmp_path / "AGENTS.md").write_text("---\nextra-skills: []\n# Description\n")
     assert any("unclosed front matter" in e for e in analyze(tmp_path, files).errors)
+
+
+def test_claude_only_skills_and_their_dependencies(tmp_path):
+    docs = {
+        "AGENTS.md": "---\nextra-skills: [alpha]\nextra-skills-claude: [beta]\n---\n# Description\n",
+        "alpha/SKILL.md": "---\nname: alpha\ndescription: Alpha\nvisibility: public\n---\n",
+        "beta/SKILL.md": "---\nname: beta\ndescription: Beta\nvisibility: [AGENTS.md]\n---\nUse `alpha` and `gamma`.\n",
+        "gamma/SKILL.md": "---\nname: gamma\ndescription: Gamma\nvisibility: public\n---\n",
+        "child/AGENTS.md": "---\nextra-skills-claude: [beta]\n---\n# Description\n",
+    }
+    for name, content in docs.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+    graph = analyze(tmp_path, {Path(name) for name in docs})
+    assert set(graph.needs[Path(".")]) == {"alpha"}
+    assert set(graph.claude_needs[Path(".")]) == {"beta", "gamma"}
+    assert Path("beta/SKILL.md") in graph.dependencies[Path("AGENTS.md")]
+    # Visibility applies to Claude-only dependencies too.
+    assert len(graph.errors) == 1 and "child/AGENTS.md may not depend on skill beta" in graph.errors[0]

@@ -89,6 +89,9 @@ A guide depends on the skills its folder offers, in one of two ways:
   ---
   ```
 
+A skill that only Claude Code should get goes under `extra-skills-claude` instead, such as one for
+something the other harnesses have built in.
+
 MCP servers use the `extra-mcp` front matter list. Their definitions live in a tool’s
 `mcp/` directory.
 
@@ -119,5 +122,5 @@ code unless callers depend on them.
 ## Syncing
 
 The skills a folder depends on are linked into its `.agents/skills/` and exposed through
-`.claude/skills`. Git ignores these links. Run `structure sync` to apply edits immediately.
+`.claude/skills`, which also holds any Claude-only skills. Git ignores these links. Run `structure sync` to apply edits immediately.
 Git hooks reconcile generated outputs at pre-commit and after checkout, merge and rewrite.
